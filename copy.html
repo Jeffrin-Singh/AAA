@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ta">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>கையெழுத்து மற்றும் குரல் உரையாக்கி</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .container {
+            max-width: 900px;
+            margin: auto;
+            padding: 2rem;
+        }
+        .card {
+            background-color: #ffffff;
+            border-radius: 1.5rem;
+            padding: 2rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        .loading-spinner {
+            border: 4px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            border-top-color: #fff;
+            animation: spin 1s ease-in-out infinite;
+            width: 1.5rem;
+            height: 1.5rem;
+        }
+
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+    <div class="container">
+        <div class="text-center mb-10">
+            <h1 class="text-5xl font-bold text-gray-800 tracking-tight mb-2">உரை மாற்றிகள்</h1>
+            <p class="text-lg text-gray-500">உங்கள் குரலையும் கையெழுத்தையும் டிஜிட்டல் உரையாக மாற்றவும்.</p>
+        </div>
+
+        <div class="grid md:grid-cols-2 gap-8">
+            <div class="card">
+                <h2 class="text-3xl font-bold text-gray-800 mb-6">குரல்-க்கு உரை</h2>
+                <div class="space-y-4">
+                    <p class="text-gray-600">கீழே உள்ள பொத்தானைக் கிளிக் செய்து பேசத் தொடங்குங்கள். நீங்கள் பேசுவது உரையாகப் பெட்டியில் தோன்றும்.</p>
+                    <button id="start-voice" class="w-full bg-blue-600 text-white font-semibold py-3 px-6 rounded-full shadow-lg hover:bg-blue-700 transition-colors">பேசத் தொடங்கு</button>
+                    <div id="voice-status" class="text-sm text-center text-gray-500 mt-2"></div>
+                    <textarea id="voice-output" class="w-full p-4 bg-gray-100 border border-gray-200 rounded-lg text-gray-800 min-h-[100px] whitespace-pre-wrap resize-none" placeholder="உங்கள் படியெடுத்த குரல் உரை இங்கே தோன்றும்."></textarea>
+                    <button id="download-voice-text" class="w-full bg-indigo-600 text-white font-semibold py-3 px-6 rounded-full shadow-lg hover:bg-indigo-700 transition-colors mt-2 hidden">உரையைப் பதிவிறக்கு</button>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2 class="text-3xl font-bold text-gray-800 mb-6">கையெழுத்து-க்கு உரை</h2>
+                <div class="space-y-4">
+                    <p class="text-gray-600">கையெழுத்து வடிவத்தை பதிவேற்றி, அதை உரையாக மாற்றவும்.</p>
+                    <input type="file" id="handwriting-image-input" accept="image/*" class="w-full text-gray-800 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-violet-50 file:text-violet-700 hover:file:bg-violet-100 transition-colors">
+                    <div id="image-preview" class="w-full bg-gray-100 border border-gray-200 rounded-lg p-4 flex items-center justify-center min-h-[150px]">
+                        <span class="text-gray-400">படத்தின் முன்னோட்டம் இங்கே தோன்றும்</span>
+                        <img id="handwriting-image" src="" alt="கையெழுத்து முன்னோட்டம்" class="max-w-full max-h-full hidden">
+                    </div>
+                    <button id="convert-handwriting" class="w-full bg-green-600 text-white font-semibold py-3 px-6 rounded-full shadow-lg hover:bg-green-700 transition-colors mt-4 flex items-center justify-center">
+                        <span id="convert-text">பதிவேற்றி மாற்றுக</span>
+                        <div id="loading-spinner" class="loading-spinner hidden ml-2"></div>
+                    </button>
+                    <textarea id="handwriting-output" class="w-full p-4 bg-gray-100 border border-gray-200 rounded-lg text-gray-800 min-h-[100px] whitespace-pre-wrap resize-none" placeholder="உங்கள் படியெடுத்த கையெழுத்து உரை இங்கே தோன்றும்."></textarea>
+                    <button id="download-text" class="w-full bg-indigo-600 text-white font-semibold py-3 px-6 rounded-full shadow-lg hover:bg-indigo-700 transition-colors mt-2 hidden">உரையைப் பதிவிறக்கு</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+
+            const startVoiceBtn = document.getElementById('start-voice');
+            const voiceOutputTextarea = document.getElementById('voice-output');
+            const voiceStatusDiv = document.getElementById('voice-status');
+            const downloadVoiceTextBtn = document.getElementById('download-voice-text');
+
+            const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+            const recognition = SpeechRecognition ? new SpeechRecognition() : null;
+
+            if (recognition) {
+                recognition.lang = 'ta-IN';
+                recognition.interimResults = true;
+                recognition.continuous = true;
+
+                let finalTranscript = '';
+
+                recognition.onstart = () => {
+                    voiceStatusDiv.textContent = 'கவனிக்கிறது... (நிறுத்த மீண்டும் கிளிக் செய்யவும்)';
+                    startVoiceBtn.textContent = 'பேசுவதை நிறுத்து';
+                    startVoiceBtn.classList.add('bg-red-600', 'hover:bg-red-700');
+                    startVoiceBtn.classList.remove('bg-blue-600', 'hover:bg-blue-700');
+                    downloadVoiceTextBtn.classList.add('hidden');
+                };
+
+                recognition.onend = () => {
+                    voiceStatusDiv.textContent = 'பேச்சு கண்டறிதல் முடிந்தது.';
+                    startVoiceBtn.textContent = 'பேசத் தொடங்கு';
+                    startVoiceBtn.classList.add('bg-blue-600', 'hover:bg-blue-700');
+                    startVoiceBtn.classList.remove('bg-red-600', 'hover:bg-red-700');
+                    if (voiceOutputTextarea.value.trim().length > 0) {
+                        downloadVoiceTextBtn.classList.remove('hidden');
+                    }
+                };
+
+                recognition.onresult = (event) => {
+                    let interimTranscript = '';
+                    for (let i = event.resultIndex; i < event.results.length; ++i) {
+                        if (event.results[i].isFinal) {
+                            finalTranscript += event.results[i][0].transcript;
+                        } else {
+                            interimTranscript += event.results[i][0].transcript;
+                        }
+                    }
+                    voiceOutputTextarea.value = finalTranscript + interimTranscript;
+                };
+
+                recognition.onerror = (event) => {
+                    voiceStatusDiv.textContent = `பிழை: ${event.error}`;
+                };
+
+                startVoiceBtn.addEventListener('click', () => {
+                    if (startVoiceBtn.textContent === 'பேசத் தொடங்கு') {
+                        try {
+                            finalTranscript = '';
+                            voiceOutputTextarea.value = '';
+                            recognition.start();
+                        } catch (e) {
+                            voiceStatusDiv.textContent = 'கண்டறிதல் தொடங்குவதில் பிழை. புதுப்பித்து மீண்டும் முயற்சிக்கவும்.';
+                            console.error(e);
+                        }
+                    } else {
+                        recognition.stop();
+                    }
+                });
+
+                downloadVoiceTextBtn.addEventListener('click', () => {
+                    const convertedText = voiceOutputTextarea.value;
+                    if (convertedText && convertedText.length > 0) {
+                        const blob = new Blob([convertedText], { type: 'text/plain' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = 'குரல்_பதிவு_உரை.txt';
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        URL.revokeObjectURL(url);
+                    }
+                });
+
+            } else {
+                voiceStatusDiv.textContent = 'இந்த உலாவியில் Web Speech API ஆதரிக்கப்படவில்லை.';
+                startVoiceBtn.disabled = true;
+            }
+
+            const handwritingImageInput = document.getElementById('handwriting-image-input');
+            const handwritingImage = document.getElementById('handwriting-image');
+            const imagePreviewContainer = document.getElementById('image-preview');
+            const convertBtn = document.getElementById('convert-handwriting');
+            const convertText = document.getElementById('convert-text');
+            const loadingSpinner = document.getElementById('loading-spinner');
+            const handwritingOutputTextarea = document.getElementById('handwriting-output');
+            const downloadTextBtn = document.getElementById('download-text');
+            let uploadedImageBase64 = null;
+
+            handwritingImageInput.addEventListener('change', (event) => {
+                const file = event.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        handwritingImage.src = e.target.result;
+                        uploadedImageBase64 = e.target.result.split(',')[1];
+                        handwritingImage.classList.remove('hidden');
+                        imagePreviewContainer.querySelector('span').classList.add('hidden');
+                        handwritingOutputTextarea.value = '';
+                        downloadTextBtn.classList.add('hidden');
+                    };
+                    reader.readAsDataURL(file);
+                }
+            });
+
+            convertBtn.addEventListener('click', async () => {
+                if (!uploadedImageBase64) {
+                    handwritingOutputTextarea.value = 'முதலில் ஒரு படத்தை பதிவேற்றவும்.';
+                    return;
+                }
+
+                convertBtn.disabled = true;
+                convertText.textContent = '';
+                loadingSpinner.classList.remove('hidden');
+                handwritingOutputTextarea.value = 'மாற்றுகிறது...';
+                downloadTextBtn.classList.add('hidden');
+
+                try {
+                    const apiKey = "AIzaSyC93abzhw3HhI6YSv2Lrio1TCBrN3aODg8";
+                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+                    
+                    const payload = {
+                        contents: [
+                            {
+                                role: "user",
+                                parts: [
+                                    { text: "இந்த படத்தில் உள்ள உரையைத் தமிழில் மொழிபெயர்க்கவும், அல்லது தமிழ் உரையாக இருந்தால், அதை அப்படியே வழங்கவும்." },
+                                    {
+                                        inlineData: {
+                                            mimeType: "image/png",
+                                            data: uploadedImageBase64
+                                        }
+                                    }
+                                ]
+                            }
+                        ],
+                    };
+                    
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    if (!response.ok) {
+                        const errorBody = await response.json();
+                        throw new Error(`API கோரிக்கை தோல்வியடைந்தது: ${response.status} (${errorBody.error.message})`);
+                    }
+
+                    const result = await response.json();
+                    const transcribedText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+                    if (transcribedText) {
+                        handwritingOutputTextarea.value = transcribedText;
+                        downloadTextBtn.classList.remove('hidden');
+                    } else {
+                        handwritingOutputTextarea.value = 'படத்தை படியெடுக்க முடியவில்லை. வேறொரு படத்தை முயற்சிக்கவும்.';
+                    }
+
+                } catch (error) {
+                    handwritingOutputTextarea.value = `மாற்றத்தின் போது பிழை ஏற்பட்டது. மீண்டும் முயற்சிக்கவும். பிழை: ${error.message}`;
+                } finally {
+                    convertBtn.disabled = false;
+                    convertText.textContent = 'பதிவேற்றி மாற்றுக';
+                    loadingSpinner.classList.add('hidden');
+                }
+            });
+
+            downloadTextBtn.addEventListener('click', () => {
+                const convertedText = handwritingOutputTextarea.value;
+                if (convertedText && convertedText.length > 0 && 
+                    convertedText !== 'படத்தை படியெடுக்க முடியவில்லை. வேறொரு படத்தை முயற்சிக்கவும்.' &&
+                    !convertedText.startsWith('மாற்றத்தின் போது பிழை')) {
+                    
+                    const blob = new Blob([convertedText], { type: 'text/plain' });
+                    const url = URL.createObjectURL(blob);
+                    
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'படியெடுக்கப்பட்ட_உரை.txt';
+                    document.body.appendChild(a);
+                    a.click();
+                    
+                    document.body.removeChild(a);
+                    URL.revokeObjectURL(url);
+                }
+            });
+        });
+    </script>
+
+</body>
+</html>
